@@ -1,0 +1,178 @@
+{
+  "说明": "邮智汇 课程演示数据，配合 seed_demo.py 或直接手工录入使用。所有内容标注课程验收，不代表真实交易。",
+  "accounts": [
+    {
+      "role": "买家",
+      "account": "demo_buyer",
+      "nickname": "演示买家",
+      "password": "DemoBuyer2026",
+      "用途": "演示 AI 理解需求、确认条件、保存提醒、收通知、联系卖家、越权被拒"
+    },
+    {
+      "role": "卖家",
+      "account": "demo_seller",
+      "nickname": "演示卖家",
+      "password": "DemoSeller2026",
+      "用途": "演示发帖、发商品、标记已售"
+    }
+  ],
+  "boards": {
+    "学习交流": "课程、竞赛与学习经验",
+    "校园生活": "校区生活与日常交流"
+  },
+  "categories": {
+    "数码设备": "digital",
+    "图书资料": "books",
+    "生活用品": "daily"
+  },
+  "campuses": {
+    "沙河": "shahe",
+    "西土城": "xitucheng"
+  },
+  "posts": [
+    {
+      "id": "P1",
+      "board": "学习交流",
+      "author": "demo_seller",
+      "title": "期末复习怎么安排？分享下我的图书馆作息",
+      "body_markdown": "这段时间基本泡在图书馆三楼。早上八点半到，先过一遍当天要复习的两门，中午回去睡半小时，下午做题。\n\n我自己的节奏是：上午看理论，下午只做题，晚上把当天错的整理成一页纸。坚持两周比考前突击管用。\n\n有一起自习的可以约，三楼东侧靠窗那排插座多。",
+      "image": "post-study.png"
+    },
+    {
+      "id": "P2",
+      "board": "校园生活",
+      "author": "demo_seller",
+      "title": "沙河食堂几个常去的窗口，价格和口味",
+      "body_markdown": "一楼西侧的面食窗口，八块钱一碗，加个卤蛋十块，排队最快。\n\n二楼东边的盖饭十二块左右，量给得足，人多的时候要等七八分钟。\n\n三楼那家小炒稍微贵一点，但味道确实好，适合周末。",
+      "image": "post-dorm.png"
+    }
+  ],
+  "goods": [
+    {
+      "id": "G1",
+      "seller": "demo_seller",
+      "title": "iPad 2021 学习平板 64G",
+      "category": "数码设备",
+      "campus": "沙河",
+      "condition": "good",
+      "condition_label": "九成新",
+      "price_cents": 180000,
+      "price_label": "1800 元",
+      "location_text": "沙河校区 学苑公寓楼下",
+      "brand": "Apple",
+      "model": "iPad 9",
+      "purpose": "记笔记、看课件、课堂手写",
+      "stylus_support": true,
+      "storage_gb": 64,
+      "description": "用了两年，屏幕没有划痕，边框有一处很浅的磕碰。电池还能撑一整天课。\n配一支第三方手写笔，记笔记够用。原装充电器和保护壳一起给。\n沙河校区可以当面看机，不接受邮寄。",
+      "image": "goods-tablet-1800.png",
+      "演示作用": "这一件是主角。改预算到 1000 元时它应该被排除"
+    },
+    {
+      "id": "G2",
+      "seller": "demo_seller",
+      "title": "华为 MatePad 学习平板 128G",
+      "category": "数码设备",
+      "campus": "沙河",
+      "condition": "like_new",
+      "condition_label": "几乎全新",
+      "price_cents": 160000,
+      "price_label": "1600 元",
+      "location_text": "沙河校区 教学楼 A 座门口",
+      "brand": "HUAWEI",
+      "model": "MatePad 11",
+      "purpose": "记笔记、看网课、轻度办公",
+      "stylus_support": true,
+      "storage_gb": 128,
+      "description": "今年五月买的，用了一个学期，成色很好。\n原装手写笔和键盘套都在，一起出。\n沙河校区当面交易，可以先试。",
+      "image": "goods-tablet-1600.png",
+      "演示作用": "第二轮的\"新商品\"。保存提醒之后发它，下一轮触发通知"
+    },
+    {
+      "id": "G3",
+      "seller": "demo_seller",
+      "title": "iPad Air 5 高配平板 256G",
+      "category": "数码设备",
+      "campus": "西土城",
+      "condition": "good",
+      "condition_label": "九成新",
+      "price_cents": 280000,
+      "price_label": "2800 元",
+      "location_text": "西土城校区 图书馆门口",
+      "brand": "Apple",
+      "model": "iPad Air 5",
+      "purpose": "画画、剪辑、记笔记",
+      "stylus_support": true,
+      "storage_gb": 256,
+      "description": "配置高，屏幕很好，带一支二代笔。\n价格不议，只在西土城当面交易。",
+      "image": "goods-tablet-2800.png",
+      "演示作用": "同时超预算、错校区。用来证明硬条件是真在数据库里比的"
+    },
+    {
+      "id": "G4",
+      "seller": "demo_seller",
+      "title": "联想小新轻薄笔记本 16G",
+      "category": "数码设备",
+      "campus": "沙河",
+      "condition": "good",
+      "condition_label": "八成新",
+      "price_cents": 260000,
+      "price_label": "2600 元",
+      "location_text": "沙河校区 学苑公寓楼下",
+      "brand": "Lenovo",
+      "model": "小新 Air 14",
+      "purpose": "写代码、课程作业、便携",
+      "stylus_support": false,
+      "storage_gb": 512,
+      "description": "大二买的，换了台式机就闲置了。\n键盘手感正常，电池健康度百分之八十左右。\n带原装电源。",
+      "image": "goods-notebook.png",
+      "演示作用": "价格超预算、不是平板。第二层排除"
+    }
+  ],
+  "ai_query": "2000 元以内、沙河校区交易的二手平板，用来记笔记",
+  "ai_expected": {
+    "category": "数码设备",
+    "max_price_cents": 200000,
+    "campus_code": "shahe",
+    "brand": null,
+    "stylus_support": true,
+    "min_condition": null,
+    "preferences": ["记笔记"]
+  },
+  "subscription": {
+    "name": "沙河二手平板 2000 以内",
+    "original_query": "2000 元以内、沙河校区交易的二手平板，用来记笔记",
+    "conditions": {
+      "schema_version": 1,
+      "min_price_cents": null,
+      "max_price_cents": 200000,
+      "campus_code": "shahe",
+      "category_id": "1",
+      "brand": null,
+      "model": null,
+      "min_condition": null,
+      "required_attributes": { "stylus_support": true },
+      "purpose": "记笔记"
+    },
+    "interval_minutes": 5,
+    "confirmed": true
+  },
+  "演示时序": [
+    "先发 P1、P2 两条帖子和 G1、G3、G4 三件商品，G2 留到最后再发",
+    "买家输入 ai_query，确认条件后搜索，应只剩 G1",
+    "预算改 1000，G1 被排除，列表为空",
+    "预算改回 2000，保存提醒，周期 5 分钟",
+    "等首轮检查跑完（约 5 分钟）",
+    "卖家发布 G2，下一轮检查命中，买家收到一次站内通知",
+    "点开通知进商品详情，联系卖家，两个窗口对发消息",
+    "买家改卖家帖子被拒；卖家把 G1 标为已售，之后不再进入匹配",
+    "暂停提醒"
+  ],
+  "注意事项": [
+    "商品必须有 1~6 张图片，没图会被后端直接拒绝",
+    "价格按分存整数，1800 元要写 180000",
+    "附件上传的 Content-Type 要与真实图片格式一致，文件名后缀也要对",
+    "提醒周期最小 5 分钟，单账号最多 10 个任务",
+    "演示完把提醒暂停，避免第二天还在跑"
+  ]
+}

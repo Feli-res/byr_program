@@ -1,0 +1,9 @@
+[Unit]
+Description=Youzhihui trial database and upload backup
+Requires=docker.service
+After=docker.service
+[Service]
+Type=oneshot
+# Example path: adjust to your private deployment location before installation.
+ExecStart=/srv/youzhihui/shared/backup.sh
+Nice=10

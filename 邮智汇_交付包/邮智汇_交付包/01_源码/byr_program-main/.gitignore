@@ -1,0 +1,23 @@
+# Local tools, downloads, build outputs and private settings
+/.local/
+/.upstream/*
+!/.upstream/README.md
+/demand/*.docx
+/demand/*.zip
+/demand/提交文档模版/
+**/node_modules/
+**/target/
+**/.next/
+.env
+.env.*
+!.env.example
+~$*.docx
+
+# Browser-test output and local development settings
+**/playwright-report/
+**/test-results/
+/deploy/.env
+
+# Python generated files
+**/__pycache__/
+*.pyc

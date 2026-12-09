@@ -129,8 +129,21 @@ pub async fn search(req: &Request, app: &AppState) -> AccountResult<Value> {
     if !["all", "post", "goods"].contains(&kind.as_str()) {
         return Err(AccountError::validation("kind", "内容类型不正确"));
     }
+    search_with_params(app, &text, &filters, &kind, page, size).await
+}
+
+pub(crate) async fn search_with_params(
+    app: &AppState,
+    text: &str,
+    filters: &Filters,
+    kind: &str,
+    page: u64,
+    size: u64,
+) -> AccountResult<Value> {
+    const MIN_SEMANTIC_SCORE: f64 = 0.38;
+    const MAX_SCORE_DROP: f64 = 0.16;
     let vector = embed(
-        &text,
+        text,
         true,
         &QUERY_SLOTS,
         Duration::from_millis(500),
@@ -182,6 +195,60 @@ pub async fn search(req: &Request, app: &AppState) -> AccountResult<Value> {
         };
         let item = json!({"kind":kind,"id":row.get::<u64,_>("id").to_string(),"title":row.get::<String,_>("title"),"excerpt":row.get::<String,_>("excerpt"),"price_cents":row.get::<Option<u64>,_>("price_cents"),"campus_code":row.get::<Option<String>,_>("campus_code"),"updated_at":row.get::<String,_>("updated_at"),"reason":reason,"rank_score":score});
         scored.push((score, item));
+    }
+    let max_score = scored
+        .iter()
+        .map(|(s, _)| *s)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let floor = if max_score > 0.50 {
+        (max_score - MAX_SCORE_DROP).max(MIN_SEMANTIC_SCORE)
+    } else {
+        MIN_SEMANTIC_SCORE
+    };
+    scored.retain(|(score, _)| *score >= floor);
+    if (kind == "all" || kind == "post") && !filters.has_goods_filter() {
+        let pattern = crate::goods::like_pattern(text);
+        if kind == "all" {
+            let user_rows = sqlx::query("SELECT id,nickname,LEFT(bio,300) AS excerpt,DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS updated_at FROM users WHERE status='active' AND nickname LIKE ? ESCAPE '!' LIMIT 20")
+                .bind(&pattern)
+                .fetch_all(&app.pool)
+                .await?;
+            for r in user_rows {
+                let nick: String = r.get("nickname");
+                let score = if nick == text { 0.95 } else { 0.75 };
+                scored.push((score, json!({
+                    "kind": "user",
+                    "id": r.get::<u64, _>("id").to_string(),
+                    "title": nick,
+                    "excerpt": r.get::<String, _>("excerpt"),
+                    "price_cents": Value::Null,
+                    "campus_code": Value::Null,
+                    "updated_at": r.get::<String, _>("updated_at"),
+                    "reason": "用户昵称匹配",
+                    "rank_score": score
+                })));
+            }
+        }
+        let author_posts = sqlx::query("SELECT p.id,p.title,LEFT(p.body_markdown,300) AS excerpt,DATE_FORMAT(p.updated_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS updated_at FROM posts p JOIN users pu ON pu.id=p.author_id WHERE p.visibility='public' AND p.deleted_at IS NULL AND pu.nickname LIKE ? ESCAPE '!' LIMIT 20")
+            .bind(&pattern)
+            .fetch_all(&app.pool)
+            .await?;
+        for r in author_posts {
+            let pid = r.get::<u64, _>("id").to_string();
+            if !scored.iter().any(|(_, v)| v["kind"] == "post" && v["id"] == pid) {
+                scored.push((0.70, json!({
+                    "kind": "post",
+                    "id": pid,
+                    "title": r.get::<String, _>("title"),
+                    "excerpt": r.get::<String, _>("excerpt"),
+                    "price_cents": Value::Null,
+                    "campus_code": Value::Null,
+                    "updated_at": r.get::<String, _>("updated_at"),
+                    "reason": "作者昵称包含关键词",
+                    "rank_score": 0.70
+                })));
+            }
+        }
     }
     scored.sort_by(|a, b| {
         b.0.total_cmp(&a.0)

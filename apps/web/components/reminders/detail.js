@@ -8,6 +8,7 @@ import {Feedback,Protected} from '../auth';
 import {Failure,Time} from '../shared/content';
 import {useData} from '../../lib/use-data';
 import {useDictionaries,states as goodsStates} from '../goods/common';
+import {Menu} from '../chat/navigation';
 import {blankConditions,buildConditions,conditionSummary,ConditionFields,conditionsToForm,runStates,taskErrors,taskStates} from './common';
 
 function Detail({subscriptionId}){
@@ -48,7 +49,7 @@ function Detail({subscriptionId}){
     try{await jsonRequest(`/api/v1/subscriptions/${subscriptionId}`,'DELETE',{version:item.config_version});router.push('/me/subscriptions');}catch(e){setError(e.message);setBusy('');}
   }
   const facts=conditionSummary(item?.conditions,dictionary.value);
-  return <><nav className="forum-menu" aria-label="提醒导航"><Link href="/me/subscriptions">我的提醒</Link><Link href="/notifications">站内通知</Link></nav>
+  return <><Menu/>
     <section className="panel"><Failure data={dictionary}/><Failure data={data}/><Feedback error={error} notice={notice}/>
       {item&&<>
         <div className="panel-heading"><div><h1>{item.name}</h1><p className="muted">每 {item.interval_minutes} 分钟检查一次 · 已提醒 {item.match_count} 件商品</p></div><span className={`tag ${item.state==='error'?'warning':''}`}>{taskStates[item.state]||item.state}</span></div>

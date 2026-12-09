@@ -11,6 +11,7 @@ function isCurrent(href,path){
   if(href==='/me/goods')return /^\/goods\/[^/]+\/edit$/.test(path) || path.startsWith('/me/goods/');
   if(href==='/admin/goods')return path.startsWith('/admin/goods/');
   if(href==='/messages')return path.startsWith('/messages/');
+  if(href==='/me/subscriptions')return path.startsWith('/me/subscriptions/');
   return false;
 }
 export function SectionLink({href,children}){

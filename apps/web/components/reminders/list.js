@@ -6,6 +6,7 @@ import {Feedback,Protected} from '../auth';
 import {Failure,Time} from '../shared/content';
 import {useData} from '../../lib/use-data';
 import {useDictionaries} from '../goods/common';
+import {Menu} from '../chat/navigation';
 import {blankConditions,buildConditions,ConditionFields,taskErrors,taskStates} from './common';
 
 const intervals=[[5,'5 分钟'],[15,'15 分钟'],[30,'30 分钟'],[60,'1 小时'],[180,'3 小时'],[360,'6 小时'],[720,'12 小时'],[1440,'1 天']];
@@ -35,7 +36,7 @@ function ReminderList(){
     setBusy(item.id);setError('');setNotice('');
     try{await jsonRequest(`/api/v1/subscriptions/${item.id}`,'DELETE',{version:item.config_version});data.reload();setNotice('任务已删除。');}catch(e){setError(e.message);}finally{setBusy('');}
   }
-  return <><nav className="forum-menu" aria-label="提醒导航"><Link href="/me/subscriptions" aria-current="page">我的提醒</Link><Link href="/goods">去逛商品</Link><Link href="/notifications">站内通知</Link></nav>
+  return <><Menu/>
     <section className="panel"><div className="panel-heading"><div><h1>我的商品提醒</h1><p className="muted">保存需求后，网站每隔一段时间检查新发布或有更新的在售商品；同一商品只提醒一次。</p></div><span className="muted">已保存 {items.length} / 10 个</span></div>
       <Failure data={dictionary}/><Failure data={data}/><Feedback error={error} notice={notice}/>
       {limitReached?<p className="message">最多保存 10 个提醒，请先删除不再使用的任务。</p>:<div className="actions"><button onClick={()=>setOpen(!open)} disabled={busy==='create'}>{open?'收起新建表单':'新建提醒'}</button><Link className="button secondary" href="/goods">从商品页选择条件</Link></div>}

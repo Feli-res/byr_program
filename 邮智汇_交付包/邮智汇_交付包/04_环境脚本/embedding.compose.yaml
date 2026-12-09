@@ -1,0 +1,20 @@
+# 只起向量服务，单独一个 compose，不碰主项目的开发栈。
+# 用法：docker compose -f 04_环境脚本/embedding.compose.yaml up -d
+name: youzhihui-embedding
+services:
+  embedding:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9
+    command:
+      - --model-id
+      - BAAI/bge-small-zh-v1.5
+      - --revision
+      - 7999e1d3359715c523056ef9478215996d62a620
+      - --port
+      - "80"
+    ports:
+      - "127.0.0.1:18084:80"
+    volumes:
+      - embedding-cache:/data
+    mem_limit: 1200m
+volumes:
+  embedding-cache:
