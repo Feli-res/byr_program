@@ -383,7 +383,25 @@ pub(super) async fn bind_avatar(
     Ok(())
 }
 
-pub(super) async fn read(req: &Request, app: &AppState) -> AccountResult<(String, Vec<u8>)> {
+pub(super) enum FileContent {
+    Body {
+        mime: String,
+        etag: String,
+        bytes: Vec<u8>,
+    },
+    NotModified {
+        etag: String,
+    },
+}
+
+fn etag_matches(header: &str, etag: &str) -> bool {
+    header.split(',').any(|candidate| {
+        let trimmed = candidate.trim();
+        trimmed == "*" || trimmed == etag || trimmed.strip_prefix("W/") == Some(etag)
+    })
+}
+
+pub(super) async fn read(req: &Request, app: &AppState) -> AccountResult<FileContent> {
     let file = id(req
         .param::<String>("file_id")
         .as_deref()
@@ -433,10 +451,24 @@ pub(super) async fn read(req: &Request, app: &AppState) -> AccountResult<(String
     } else {
         return Err(AccountError::missing());
     }
-    let bytes = tokio::fs::read(storage_path(app, &row.get::<String, _>("storage_key"))?)
+    let path = storage_path(app, &row.get::<String, _>("storage_key"))?;
+    let etag = format!("\"file-{file}\"");
+    if req
+        .headers()
+        .get("if-none-match")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| etag_matches(v, &etag))
+    {
+        return Ok(FileContent::NotModified { etag });
+    }
+    let bytes = tokio::fs::read(path)
         .await
         .map_err(|_| AccountError::missing())?;
-    Ok((row.get("mime_type"), bytes))
+    Ok(FileContent::Body {
+        mime: row.get("mime_type"),
+        etag,
+        bytes,
+    })
 }
 
 async fn remove_locked(
@@ -694,4 +726,20 @@ pub(crate) async fn bind_goods(
             .await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::etag_matches;
+
+    #[test]
+    fn etag_matching_handles_exact_weak_list_and_wildcard() {
+        let etag = "\"file-42\"";
+        assert!(etag_matches("\"file-42\"", etag));
+        assert!(etag_matches("W/\"file-42\"", etag));
+        assert!(etag_matches("\"file-1\", \"file-42\"", etag));
+        assert!(etag_matches("*", etag));
+        assert!(!etag_matches("\"file-43\"", etag));
+        assert!(!etag_matches("", etag));
+    }
 }

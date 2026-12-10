@@ -1,7 +1,9 @@
 import {ApiError,request} from './api';
+import {compressImageForUpload} from './image-compress.mjs';
 
 // One shared upload path for avatars, forum attachments and future goods pages.
 export async function uploadFile(file,purpose,onProgress=()=>{}) {
+  const prepared=await compressImageForUpload(file,purpose);
   const {csrf_token}=await request('/api/v1/csrf');
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open('POST','/api/v1/files');xhr.withCredentials=true;xhr.timeout=60000;
@@ -16,6 +18,6 @@ export async function uploadFile(file,purpose,onProgress=()=>{}) {
       if(['AUTH_REQUIRED','ACCOUNT_BANNED','PASSWORD_RESET_REQUIRED'].includes(code))window.dispatchEvent(new CustomEvent('byr-auth-invalid',{detail:{code,message:payload?.error?.message}}));
       reject(new ApiError(payload?.error?.message||'文件上传失败',xhr.status,code,payload?.error?.fields||[]));
     };
-    const data=new FormData();data.append('purpose',purpose);data.append('file',file);xhr.send(data);
+    const data=new FormData();data.append('purpose',purpose);data.append('file',prepared);xhr.send(data);
   });
 }

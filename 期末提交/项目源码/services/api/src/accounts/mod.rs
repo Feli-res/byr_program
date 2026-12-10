@@ -1252,7 +1252,7 @@ pub async fn initialize_admin(pool: &MySqlPool, input: Registration) -> anyhow::
 
 enum Reply {
     Json(StatusCode, Value),
-    Bytes(String, Vec<u8>),
+    File(files::FileContent),
 }
 async fn action(
     req: &mut Request,
@@ -1336,8 +1336,7 @@ async fn action(
             admin_change(req, depot, &app, kind).await?
         }
         _ if path.starts_with("/api/v1/files/") && path.ends_with("/content") => {
-            let (mime, bytes) = files::read(req, &app).await?;
-            return Ok(Reply::Bytes(mime, bytes));
+            return Ok(Reply::File(files::read(req, &app).await?));
         }
         _ if path.starts_with("/api/v1/files/") && method == "DELETE" => {
             files::delete(req, &app).await?
@@ -1351,12 +1350,19 @@ async fn dispatch(req: &mut Request, depot: &mut Depot, res: &mut Response) {
     let app = state(depot);
     match action(req, depot, res, app).await {
         Ok(Reply::Json(status, value)) => ok(res, depot, status, value),
-        Ok(Reply::Bytes(mime, bytes)) => {
+        Ok(Reply::File(files::FileContent::NotModified { etag })) => {
+            res.add_header("ETag", &etag, true).ok();
+            res.add_header("Cache-Control", "private, no-cache", true)
+                .ok();
+            res.status_code(StatusCode::NOT_MODIFIED);
+        }
+        Ok(Reply::File(files::FileContent::Body { mime, etag, bytes })) => {
             res.add_header("Content-Type", &mime, true).ok();
             res.add_header("X-Content-Type-Options", "nosniff", true)
                 .ok();
             res.add_header("Cache-Control", "private, no-cache", true)
                 .ok();
+            res.add_header("ETag", &etag, true).ok();
             if mime == "application/pdf" {
                 res.add_header(
                     "Content-Disposition",
