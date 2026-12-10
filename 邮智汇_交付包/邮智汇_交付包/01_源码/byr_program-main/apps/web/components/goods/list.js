@@ -140,7 +140,7 @@ export function List({mode}){
     </li>;})}</ul>{data.value.items.length===0&&<p className="empty">暂时没有符合条件的商品。</p>}<Pager page={data.value.page} size={data.value.page_size} total={data.value.total} onPage={onPage}/></>}
   </section>;
 
-  return <><GoodsMenu/>{mode==='public'?<div className="forum-workspace">{panel}<GoodsAside dictionaries={dictionaries.value}/></div>:panel}</>;
+  return <>{mode!=='admin'&&<GoodsMenu/>}{mode==='public'?<div className="forum-workspace">{panel}<GoodsAside dictionaries={dictionaries.value}/></div>:panel}</>;
 }
 
 export function GoodsList({mode='public'}){const content=<Suspense fallback={<p>正在读取商品…</p>}><List mode={mode}/></Suspense>;return mode==='public'?content:<Protected admin={mode==='admin'}>{content}</Protected>;}

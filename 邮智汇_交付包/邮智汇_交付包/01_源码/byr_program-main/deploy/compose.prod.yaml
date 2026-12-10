@@ -53,6 +53,8 @@ services:
       REDIS_URL: redis://redis:6379/
       AI_ENABLED: ${AI_ENABLED:-false}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      MODERATION_AI_ENABLED: ${MODERATION_AI_ENABLED:-true}
+      MODERATION_API_KEY_ENC: ${MODERATION_API_KEY_ENC:-}
       AI_EMBEDDING_URL: http://embedding:80
       API_BIND: 0.0.0.0:8080
       UPLOAD_ROOT: /data/uploads

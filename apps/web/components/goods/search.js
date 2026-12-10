@@ -90,6 +90,37 @@ export function Search(){
   const [condition,setCondition]=useState(params.get('min_condition')||'');
   const [formError,setFormError]=useState('');
   const [smartState,setSmartState]=useState({loading:false,data:null,fallbackNote:''});
+  const [history,setHistory]=useState([]);
+
+  function historyKey(uid,mode){return `youzhihui:search_history:${uid}:${mode}`;}
+
+  useEffect(()=>{
+    if(!user?.id){setHistory([]);return;}
+    try{
+      const raw=localStorage.getItem(historyKey(user.id,searchMode));
+      const parsed=raw?JSON.parse(raw):[];
+      setHistory(Array.isArray(parsed)?parsed:[]);
+    }catch{setHistory([]);}
+  },[user?.id,searchMode]);
+
+  useEffect(()=>{
+    const trimmed=term.trim();
+    if(!user?.id||!trimmed)return;
+    const mode=isSmartUrl?'smart':'normal';
+    try{
+      const key=historyKey(user.id,mode);
+      const prev=JSON.parse(localStorage.getItem(key)||'[]');
+      const next=[trimmed,...(Array.isArray(prev)?prev.filter(x=>x!==trimmed):[])].slice(0,12);
+      localStorage.setItem(key,JSON.stringify(next));
+      if(searchMode===mode)setHistory(next);
+    }catch{}
+  },[user?.id,term,isSmartUrl,searchMode]);
+
+  function clearHistory(){
+    if(!user?.id)return;
+    try{localStorage.removeItem(historyKey(user.id,searchMode));}catch{}
+    setHistory([]);
+  }
 
   useEffect(()=>{
     setQ(term);
@@ -131,13 +162,12 @@ export function Search(){
     return ()=>{cancelled=true;};
   },[isSmartUrl,query,term]);
 
-  function submit(e){
-    e.preventDefault();
+  function runSearch(textValue){
     setFormError('');
-    if(!q.trim()){setFormError('请输入搜索内容或需求描述');return;}
+    if(!textValue.trim()){setFormError('请输入搜索内容或需求描述');return;}
     try{
       const next=new URLSearchParams();
-      next.set('q',q.trim());
+      next.set('q',textValue.trim());
       if(searchMode==='smart'){
         next.set('mode','smart');
         if(kind!=='all')next.set('kind',kind);
@@ -155,6 +185,11 @@ export function Search(){
       }
       router.push('/search?'+next);
     }catch(err){setFormError(err.message);}
+  }
+
+  function submit(e){
+    e.preventDefault();
+    runSearch(q);
   }
 
   function onPage(page){
@@ -185,6 +220,21 @@ export function Search(){
         className="smart-search-input"
         value={q}
         onChange={e=>setQ(e.target.value)}
+        onKeyDown={e=>{
+          if(e.key!=='Enter'||e.nativeEvent?.isComposing)return;
+          if(e.ctrlKey){
+            e.preventDefault();
+            const el=e.currentTarget,start=el.selectionStart??q.length,end=el.selectionEnd??q.length;
+            const nextVal=q.slice(0,start)+'\n'+q.slice(end);
+            setQ(nextVal);
+            requestAnimationFrame(()=>{el.selectionStart=el.selectionEnd=start+1;});
+            return;
+          }
+          if(!e.shiftKey&&!e.altKey&&!e.metaKey){
+            e.preventDefault();
+            if(!smartState.loading)runSearch(q);
+          }
+        }}
         maxLength={searchMode==='smart'?1000:200}
         placeholder={searchMode==='smart'
           ?'用一段话描述你的需求，例如：想收一台2000元以内、沙河校区交易的二手平板，用来记笔记；或：沙河食堂哪家窗口好吃'
@@ -197,6 +247,15 @@ export function Search(){
         <Link href="/search" onClick={()=>{setQ('');setCategory('');setCampus('');setPrice('');setBrand('');setStylus('');setCondition('');}}>清空</Link>
         <span className="hint">{searchMode==='smart'?(user?'调用 AI 自动提取商品条件并提炼帖子语义。':'提示：登录后可使用 AI 进阶搜索，未登录将自动退回普通搜索。'):'普通搜索不调用外部 AI，响应更快。'}</span>
       </div>
+      {user&&history.length>0&&<div className="search-history">
+        <div className="search-history-head">
+          <span className="muted">{searchMode==='smart'?'进阶搜索历史':'普通搜索历史'}</span>
+          <button type="button" className="text-button" onClick={clearHistory}>清空历史记录</button>
+        </div>
+        <div className="search-history-list">
+          {history.map(item=><button key={item} type="button" className="search-history-item" onClick={()=>{setQ(item);runSearch(item);}}>{item}</button>)}
+        </div>
+      </div>}
       {searchMode==='normal'&&showManual&&<div className="smart-manual-panel"><div className="filter-fields">
         <div><label htmlFor="catalog-normal-mode">匹配方式</label><select id="catalog-normal-mode" value={normalSubMode} onChange={e=>setNormalSubMode(e.target.value)}><option value="semantic">本地语义优先</option><option value="keyword">关键词精确匹配</option></select></div>
         <div><label htmlFor="catalog-category">类别</label><select id="catalog-category" value={category} onChange={e=>setCategory(e.target.value)} disabled={kind==='post'||kind==='user'}><option value="">不限类别</option>{dictionary.value?.categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>

@@ -27,7 +27,7 @@ export function useAuth(){return useContext(AuthContext);}
 export function UserNavigation() {
   const {user,loading,refresh}=useAuth();const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   const path=usePathname()||'';
-  async function logout(){setBusy(true);setError('');try{await request('/api/v1/auth/logout',{method:'POST'});await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}
+  async function logout(){setBusy(true);setError('');try{await request('/api/v1/auth/logout',{method:'POST'});try{for(let i=sessionStorage.length-1;i>=0;i--){const k=sessionStorage.key(i);if(k&&k.startsWith('youzhihui:goods_draft:'))sessionStorage.removeItem(k);}}catch{}await refresh();}catch(e){setError(e.message);}finally{setBusy(false);}}
   return <><nav aria-label="账户导航">{loading?<span>正在确认身份…</span>:user?<><Link href="/profile" aria-current={path==='/profile'?'page':path==='/change-password'?'location':undefined}>{user.nickname}</Link>{user.role==='admin'||user.role==='moderator'?<Link href="/admin" aria-current={path.startsWith('/admin')?'location':undefined}>管理</Link>:null}<button className="text-button" onClick={logout} disabled={busy}>{busy?'正在退出…':'退出'}</button></>:<><Link href="/login">登录</Link><Link href="/register">注册</Link></>}</nav>{error&&<span className="nav-error" role="alert">{error}</span>}</>;
 }
 export function Protected({children,admin=false}) {

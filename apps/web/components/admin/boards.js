@@ -21,13 +21,17 @@ function BoardRow({board,onSaved}){
 
 function Boards(){
   const [name,setName]=useState(''),[description,setDescription]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [search,setSearch]=useState('');
   const data=useData('admin-boards',()=>request('/api/v1/admin/boards?page_size=100'));
   async function create(e){e.preventDefault();setBusy(true);setError('');setNotice('');try{await jsonRequest('/api/v1/admin/boards','POST',{name,description});setName('');setDescription('');data.reload();setNotice('板块已创建。');}catch(e){setError(e.message);}finally{setBusy(false);}}
+  const kw=search.trim().toLowerCase();
+  const filteredBoards=data.value?.items?.filter(b=>!kw||b.name.toLowerCase().includes(kw)||b.description.toLowerCase().includes(kw))||[];
   return <section className="panel"><div className="panel-heading"><h1>板块管理</h1></div><p className="muted">停用板块不会删除历史帖子；重新启用后可继续发帖。</p>
     <form onSubmit={create}><div className="filter-fields"><div><label htmlFor="new-board-name">新板块名称</label><input id="new-board-name" value={name} onChange={e=>setName(e.target.value)} maxLength={30} required/></div><div><label htmlFor="new-board-desc">说明</label><input id="new-board-desc" value={description} onChange={e=>setDescription(e.target.value)} maxLength={300}/></div></div><div className="actions"><button disabled={busy||!name.trim()}>新建板块</button></div></form>
+    <div className="forum-search"><label className="sr-only" htmlFor="admin-board-search">搜索板块名称</label><input id="admin-board-search" type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="搜索板块名称或说明"/>{search&&<button type="button" className="secondary" onClick={()=>setSearch('')}>清空</button>}</div>
     <Feedback error={error} notice={notice}/><Failure data={data}/>
-    {data.value?.items?.map(board=><BoardRow key={`${board.id}:${board.version}`} board={board} onSaved={data.reload}/>)}
-    {data.value&&data.value.items.length===0&&<p className="empty">暂无板块。</p>}
+    {filteredBoards.map(board=><BoardRow key={`${board.id}:${board.version}`} board={board} onSaved={data.reload}/>)}
+    {data.value&&filteredBoards.length===0&&<p className="empty">暂无匹配的板块。</p>}
   </section>;
 }
 

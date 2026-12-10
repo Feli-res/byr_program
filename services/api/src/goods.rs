@@ -189,7 +189,19 @@ fn filtered(select: &str, f: &Filters, mode: &str, viewer: u64) -> QueryBuilder<
     {
         q.push(" AND g.state=").push_bind(state.clone());
     }
-    f.append(&mut q, "g", true);
+    f.append(&mut q, "g", mode != "admin");
+    if mode == "admin"
+        && let Some(text) = &f.q
+    {
+        let pat = like_pattern(text);
+        q.push(" AND (CONCAT_WS(' ',g.title,g.description,g.brand,g.model,g.purpose,g.location_text) LIKE ")
+            .push_bind(pat.clone())
+            .push(" ESCAPE '!' OR u.nickname LIKE ")
+            .push_bind(pat.clone())
+            .push(" ESCAPE '!' OR CAST(u.account_norm AS CHAR CHARACTER SET utf8mb4) LIKE ")
+            .push_bind(pat)
+            .push(" ESCAPE '!')");
+    }
     q
 }
 
@@ -487,6 +499,14 @@ async fn write(req: &mut Request, app: &AppState, gid: Option<u64>) -> AccountRe
             },
         };
         let category = validate_value(&mut value)?;
+        crate::moderation::check_fields(&[
+            ("title", &value.title),
+            ("description", &value.description),
+            ("location_text", &value.location_text),
+            ("brand", value.brand.as_deref().unwrap_or("")),
+            ("model", value.model.as_deref().unwrap_or("")),
+            ("purpose", value.purpose.as_deref().unwrap_or("")),
+        ])?;
         dictionaries(&mut tx, category, &value.campus_code).await?;
         if input.image_file_ids.is_some() {
             files::bind_goods(&mut tx, user.id, gid, &value.image_file_ids).await?;
@@ -495,11 +515,32 @@ async fn write(req: &mut Request, app: &AppState, gid: Option<u64>) -> AccountRe
         sqlx::query("UPDATE goods SET category_id=?,campus_code=?,title=?,description=?,brand=?,model=?,purpose=?,condition_code=?,price_cents=?,location_text=?,attributes=?,version=?,updated_at=UTC_TIMESTAMP(6) WHERE id=?")
             .bind(category).bind(value.campus_code).bind(value.title).bind(value.description).bind(value.brand).bind(value.model).bind(value.purpose).bind(value.condition_code).bind(value.price_cents).bind(value.location_text).bind(json!(value.attributes)).bind(version).bind(gid).execute(&mut *tx).await?;
         content::change(&mut tx, "goods", gid, version, "upsert").await?;
+        sqlx::query("INSERT IGNORE INTO content_moderation_jobs(target_type,target_id,target_version,author_id) VALUES ('goods',?,?,?)")
+            .bind(gid)
+            .bind(version)
+            .bind(user.id)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         read(req, app, gid, "public").await
     } else {
         let mut input: NewGoods = parse(req).await?;
         let category = validate_value(&mut input)?;
+        crate::moderation::check_fields(&[
+            ("title", &input.title),
+            ("description", &input.description),
+            ("location_text", &input.location_text),
+            ("brand", input.brand.as_deref().unwrap_or("")),
+            ("model", input.model.as_deref().unwrap_or("")),
+            ("purpose", input.purpose.as_deref().unwrap_or("")),
+        ])?;
+        crate::moderation::enforce_spam_guard(
+            app,
+            identity.user.id,
+            "goods",
+            &format!("{}\n{}", input.title, input.description),
+        )
+        .await?;
         let mut tx = app.pool.begin().await?;
         let user = lock_identity(&mut tx, &identity).await?;
         dictionaries(&mut tx, category, &input.campus_code).await?;
@@ -508,6 +549,11 @@ async fn write(req: &mut Request, app: &AppState, gid: Option<u64>) -> AccountRe
         let gid = saved.last_insert_id();
         files::bind_goods(&mut tx, user.id, gid, &input.image_file_ids).await?;
         content::change(&mut tx, "goods", gid, 1, "upsert").await?;
+        sqlx::query("INSERT IGNORE INTO content_moderation_jobs(target_type,target_id,target_version,author_id) VALUES ('goods',?,1,?)")
+            .bind(gid)
+            .bind(user.id)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         read(req, app, gid, "public").await
     }

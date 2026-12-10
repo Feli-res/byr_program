@@ -6,6 +6,8 @@
 !services/**
 !migrations/
 !migrations/**
+!auto-moderation/
+!auto-moderation/wordlists/**
 !apps/
 !apps/web/
 !apps/web/**

@@ -176,6 +176,10 @@ async fn list_posts(req: &Request, app: &AppState, mode: &str) -> AccountResult<
         .query::<String>("board_id")
         .map(|s| id(&s))
         .transpose()?;
+    let q = req
+        .query::<String>("q")
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
     let sort = req
         .query::<String>("sort")
         .unwrap_or_else(|| "latest".into());
@@ -194,7 +198,10 @@ async fn list_posts(req: &Request, app: &AppState, mode: &str) -> AccountResult<
     if board.is_some() {
         condition.push_str(" AND p.board_id=?");
     }
-    let total_sql = format!("SELECT COUNT(*) FROM posts p WHERE {condition}");
+    if q.is_some() {
+        condition.push_str(" AND (p.title LIKE ? ESCAPE '!' OR p.body_markdown LIKE ? ESCAPE '!' OR u.nickname LIKE ? ESCAPE '!' OR CAST(u.account_norm AS CHAR CHARACTER SET utf8mb4) LIKE ? ESCAPE '!')");
+    }
+    let total_sql = format!("SELECT COUNT(*) FROM posts p JOIN users u ON u.id=p.author_id WHERE {condition}");
     let order = if sort == "popular" {
         "p.pinned DESC,like_count DESC,comment_count DESC,p.created_at DESC,p.id DESC"
     } else {
@@ -221,6 +228,13 @@ async fn list_posts(req: &Request, app: &AppState, mode: &str) -> AccountResult<
     if let Some(board) = board {
         count = count.bind(board);
         query = query.bind(board);
+    }
+    if let Some(ref keyword) = q {
+        let pat = crate::goods::like_pattern(keyword);
+        for _ in 0..4 {
+            count = count.bind(pat.clone());
+            query = query.bind(pat.clone());
+        }
     }
     let total = count.fetch_one(&app.pool).await?;
     let rows = query
@@ -326,6 +340,12 @@ async fn write_post(req: &mut Request, app: &AppState, post: Option<u64>) -> Acc
             .as_deref()
             .map(|s| field_text(s, 1, 20000, "body_markdown"))
             .transpose()?;
+        if let Some(ref t) = title {
+            crate::moderation::check_text("title", t)?;
+        }
+        if let Some(ref b) = body {
+            crate::moderation::check_text("body_markdown", b)?;
+        }
         let new_board = input.board_id.as_deref().map(id).transpose()?;
         let mut tx = app.pool.begin().await?;
         let current = lock_identity(&mut tx, &identity).await?;
@@ -359,6 +379,12 @@ async fn write_post(req: &mut Request, app: &AppState, post: Option<u64>) -> Acc
             .bind(board).bind(title.unwrap_or_else(||old.get("title"))).bind(body.unwrap_or_else(||old.get("body_markdown")))
             .bind(board==old_board&&old.get::<bool,_>("pinned")).bind(version).bind(post).execute(&mut *tx).await?;
         content_change(&mut tx, post, version, "upsert").await?;
+        sqlx::query("INSERT IGNORE INTO content_moderation_jobs(target_type,target_id,target_version,author_id) VALUES ('post',?,?,?)")
+            .bind(post)
+            .bind(version)
+            .bind(current.id)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         read_post(app, req, post, "public").await
     } else {
@@ -366,6 +392,14 @@ async fn write_post(req: &mut Request, app: &AppState, post: Option<u64>) -> Acc
         let board = id(&input.board_id)?;
         let title = field_text(&input.title, 2, 100, "title")?;
         let body = field_text(&input.body_markdown, 1, 20000, "body_markdown")?;
+        crate::moderation::check_fields(&[("title", &title), ("body_markdown", &body)])?;
+        crate::moderation::enforce_spam_guard(
+            app,
+            identity.user.id,
+            "post",
+            &format!("{title}\n{body}"),
+        )
+        .await?;
         let mut tx = app.pool.begin().await?;
         let current = lock_identity(&mut tx, &identity).await?;
         board_enabled(&mut tx, board).await?;
@@ -388,6 +422,11 @@ async fn write_post(req: &mut Request, app: &AppState, post: Option<u64>) -> Acc
         )
         .await?;
         content_change(&mut tx, post, 1, "upsert").await?;
+        sqlx::query("INSERT IGNORE INTO content_moderation_jobs(target_type,target_id,target_version,author_id) VALUES ('post',?,1,?)")
+            .bind(post)
+            .bind(current.id)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         read_post(app, req, post, "public").await
     }
@@ -496,6 +535,8 @@ async fn create_comment(req: &mut Request, app: &AppState, post: u64) -> Account
     let identity = authenticate(req, app).await?;
     let input: NewComment = parse(req).await?;
     let body = field_text(&input.body, 1, 2000, "body")?;
+    crate::moderation::check_text("body", &body)?;
+    crate::moderation::enforce_spam_guard(app, identity.user.id, "comment", &body).await?;
     let parent = input.parent_id.as_deref().map(id).transpose()?;
     let mut tx = app.pool.begin().await?;
     let user = lock_identity(&mut tx, &identity).await?;
@@ -513,12 +554,18 @@ async fn create_comment(req: &mut Request, app: &AppState, post: u64) -> Account
             .bind(body)
             .execute(&mut *tx)
             .await?;
+    let comment_id = saved.last_insert_id();
+    sqlx::query("INSERT IGNORE INTO content_moderation_jobs(target_type,target_id,target_version,author_id) VALUES ('comment',?,1,?)")
+        .bind(comment_id)
+        .bind(user.id)
+        .execute(&mut *tx)
+        .await?;
     let sql = format!(
         "SELECT {} FROM comments c JOIN users u ON u.id=c.author_id WHERE c.id=?",
         comment_columns()
     );
     let row = sqlx::query(&sql)
-        .bind(saved.last_insert_id())
+        .bind(comment_id)
         .fetch_one(&mut *tx)
         .await?;
     let value = comment_json(&row);

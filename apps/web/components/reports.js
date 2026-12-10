@@ -57,14 +57,17 @@ function Detail({chosen,admin,onDecided,onClose}){
 }
 
 function MyReports({admin}){
-  const {user}=useAuth();const [page,setPage]=useState(1),[type,setType]=useState(''),[state,setState]=useState(''),[board,setBoard]=useState(''),[chosen,setChosen]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const {user}=useAuth();const [page,setPage]=useState(1),[type,setType]=useState(''),[state,setState]=useState(''),[board,setBoard]=useState(''),[reporterInput,setReporterInput]=useState(''),[reporter,setReporter]=useState(''),[chosen,setChosen]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const boards=useData(`admin-report-boards:${admin}:${user?.role}`,()=>admin&&user?.role==='admin'?request('/api/v1/admin/boards?page_size=100'):Promise.resolve(null));
-  const query=new URLSearchParams({page:String(page)});if(type)query.set('target_type',type);if(state)query.set('state',state);if(board)query.set('board_id',board);
+  const query=new URLSearchParams({page:String(page)});if(type)query.set('target_type',type);if(state)query.set('state',state);if(board)query.set('board_id',board);if(admin&&reporter)query.set('reporter',reporter);
   const data=useData(`reports:${admin}:${user?.id}:${query}`,()=>request(`/api/v1/${admin?'admin':'me'}/reports?${query}`));
   async function choose(row){setError('');try{setChosen(await request(`/api/v1/reports/${row.id}`));}catch(e){setError(e.message)}}
   function refresh(){setChosen(null);data.reload();setNotice('处理结果已保存。');}
+  function onReporterSearch(e){e.preventDefault();setPage(1);setReporter(reporterInput.trim());}
+  function clearReporter(){setReporterInput('');setPage(1);setReporter('');}
   return <><section className="panel"><div className="panel-heading"><h1>{admin?'举报处理':'我的举报'}</h1>{admin&&<span className="muted">帖子与评论按板块授权，商品与私信仅管理员处理</span>}</div>
     <div className="filter-fields"><div><label htmlFor="report-type">举报类型</label><select id="report-type" value={type} onChange={e=>{setType(e.target.value);setPage(1);}}><option value="">全部类型</option>{Object.entries(kindNames).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></div><div><label htmlFor="report-state">处理状态</label><select id="report-state" value={state} onChange={e=>{setState(e.target.value);setPage(1);}}><option value="">全部状态</option>{Object.entries(states).map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></div>{admin&&user?.role==='admin'&&<div><label htmlFor="report-board">板块</label><select id="report-board" value={board} onChange={e=>{setBoard(e.target.value);setPage(1);}}><option value="">全部板块</option>{boards.value?.items?.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}</div>
+    {admin&&<form className="forum-search" onSubmit={onReporterSearch}><label className="sr-only" htmlFor="report-reporter-search">搜索举报人</label><input id="report-reporter-search" type="search" value={reporterInput} onChange={e=>setReporterInput(e.target.value)} placeholder="搜索举报人账号或昵称"/><button type="submit">搜索</button>{reporter&&<button type="button" className="secondary" onClick={clearReporter}>清空</button>}</form>}
     <Failure data={data}/><Feedback error={error} notice={notice}/>
     {data.value&&<><ul className="record-list">{data.value.items.map(r=><li key={r.id}><button className="text-button" onClick={()=>choose(r)}>{kindNames[r.target_type]||r.target_type} · {r.target_title||`#${r.target_id}`}</button><p>{states[r.state]||r.state} · {r.reason}</p><p className="muted"><Time value={r.created_at}/>{admin&&` · 举报人 ${r.reporter_nickname}`}</p></li>)}</ul>{data.value.items.length===0&&<p className="empty">暂无举报记录。</p>}<Pager page={page} total={data.value.total} onPage={setPage}/></>}
   </section>{chosen&&<Detail chosen={chosen} admin={admin} onDecided={refresh} onClose={()=>setChosen(null)}/>}</>;

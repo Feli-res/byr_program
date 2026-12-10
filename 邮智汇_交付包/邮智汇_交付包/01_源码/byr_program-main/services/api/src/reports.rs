@@ -243,6 +243,7 @@ fn filters(
     target_type: &str,
     state: &str,
     board: u64,
+    reporter: &str,
 ) {
     if scope == "mine" {
         q.push(" AND r.reporter_id=").push_bind(viewer);
@@ -261,6 +262,14 @@ fn filters(
     if board != 0 {
         q.push(" AND COALESCE(p.board_id,cp.board_id)=")
             .push_bind(board);
+    }
+    if !reporter.is_empty() {
+        let pat = crate::goods::like_pattern(reporter);
+        q.push(" AND (u.nickname LIKE ")
+            .push_bind(pat.clone())
+            .push(" ESCAPE '!' OR CAST(u.account_norm AS CHAR CHARACTER SET utf8mb4) LIKE ")
+            .push_bind(pat)
+            .push(" ESCAPE '!')");
     }
 }
 
@@ -282,6 +291,11 @@ async fn list(req: &Request, app: &AppState, admin: bool) -> AccountResult<Value
         None => 0,
         Some(raw) => id(&raw)?,
     };
+    let reporter = req
+        .query::<String>("reporter")
+        .or_else(|| req.query::<String>("q"))
+        .map(|s| s.trim().to_owned())
+        .unwrap_or_default();
     let scope = if !admin {
         "mine"
     } else if who.role == "admin" {
@@ -291,12 +305,12 @@ async fn list(req: &Request, app: &AppState, admin: bool) -> AccountResult<Value
     };
     let joins = " FROM reports r LEFT JOIN posts p ON p.id=r.post_id LEFT JOIN comments c ON c.id=r.comment_id LEFT JOIN posts cp ON cp.id=c.post_id LEFT JOIN goods g ON g.id=r.goods_id JOIN users u ON u.id=r.reporter_id WHERE 1=1";
     let mut count = QueryBuilder::<MySql>::new(format!("SELECT COUNT(*){joins}"));
-    filters(&mut count, scope, who.id, &target_type, &state, board);
+    filters(&mut count, scope, who.id, &target_type, &state, board, &reporter);
     let total: i64 = count.build_query_scalar().fetch_one(&app.pool).await?;
     let mut query = QueryBuilder::<MySql>::new(format!(
         "SELECT r.id,r.target_type,r.reason,r.state,r.version,r.resolution,DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS created_at,DATE_FORMAT(r.resolved_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS resolved_at,COALESCE(p.title,cp.title,g.title) AS target_title,COALESCE(p.board_id,cp.board_id) AS board_id,CAST(COALESCE(r.post_id,r.comment_id,r.goods_id,r.message_id) AS CHAR) AS target_id,u.nickname AS reporter_nickname{joins}"
     ));
-    filters(&mut query, scope, who.id, &target_type, &state, board);
+    filters(&mut query, scope, who.id, &target_type, &state, board, &reporter);
     query
         .push(" ORDER BY r.id DESC LIMIT ")
         .push_bind(size)

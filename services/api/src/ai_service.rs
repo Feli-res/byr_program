@@ -141,6 +141,30 @@ impl AiService {
         Ok(Self { client, key })
     }
 
+    pub fn from_moderation_env() -> Result<Self, AiError> {
+        let enabled = match std::env::var("MODERATION_AI_ENABLED").as_deref() {
+            Ok("true") => true,
+            Ok("false") => false,
+            _ => std::env::var("AI_ENABLED").as_deref() == Ok("true"),
+        };
+        let key = if enabled {
+            decrypt_moderation_key().or_else(|| {
+                std::env::var("MODERATION_DEEPSEEK_API_KEY")
+                    .ok()
+                    .filter(|v| !v.trim().is_empty())
+            })
+        } else {
+            None
+        };
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(4))
+            .timeout(Duration::from_secs(14))
+            .build()
+            .map_err(|_| AiError::ProviderUnavailable)?;
+        Ok(Self { client, key })
+    }
+
     pub fn is_configured(&self) -> bool {
         self.key.is_some()
     }
@@ -213,6 +237,50 @@ use crate::{AppState, access::*, ok, state};
 use salvo::prelude::*;
 
 // A shared 24-hour budget protects the external account from runaway traffic.
+fn decrypt_moderation_key() -> Option<String> {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
+    type HmacSha256 = Hmac<Sha256>;
+
+    let encoded = std::env::var("MODERATION_API_KEY_ENC").ok()?;
+    let secret = std::env::var("AUTH_SECRET").ok()?;
+    let raw = STANDARD.decode(encoded.trim()).ok()?;
+    if raw.len() <= 32 {
+        return None;
+    }
+    let (nonce, rest) = raw.split_at(16);
+    let (ciphertext, tag) = rest.split_at(rest.len() - 16);
+
+    let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).ok()?;
+    mac.update(b"mod-key-tag:");
+    mac.update(nonce);
+    mac.update(ciphertext);
+    let expected = mac.finalize().into_bytes();
+    let diff = expected[..16]
+        .iter()
+        .zip(tag.iter())
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b));
+    if diff != 0 {
+        return None;
+    }
+
+    let mut plain = vec![0u8; ciphertext.len()];
+    for (block_idx, chunk) in ciphertext.chunks(32).enumerate() {
+        let mut ctr_mac = HmacSha256::new_from_slice(secret.as_bytes()).ok()?;
+        ctr_mac.update(b"mod-key-ctr:");
+        ctr_mac.update(nonce);
+        ctr_mac.update(&(block_idx as u32).to_be_bytes());
+        let stream = ctr_mac.finalize().into_bytes();
+        for (i, &b) in chunk.iter().enumerate() {
+            plain[block_idx * 32 + i] = b ^ stream[i];
+        }
+    }
+    String::from_utf8(plain)
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+}
+
 pub(crate) async fn consume_budget(app: &AppState, user: u64, task: &str) -> AccountResult<()> {
     let mut connection = app
         .redis

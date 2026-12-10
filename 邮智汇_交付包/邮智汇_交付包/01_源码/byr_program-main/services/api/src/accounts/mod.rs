@@ -1,13 +1,19 @@
 pub(crate) mod files;
 pub(crate) mod security;
 
-use crate::{AppState, fail, ok, state};
+use crate::{AppState, fail, moderation, ok, state};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::SecondsFormat;
 use salvo::prelude::*;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use sqlx::{MySql, MySqlPool, Row, Transaction};
-use std::{collections::HashSet, path::PathBuf, sync::Arc};
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 pub use files::cleanup_files;
 
@@ -444,20 +450,147 @@ pub struct Registration {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RegisterInput {
+    account: String,
+    nickname: String,
+    password: String,
+    captcha_id: String,
+    captcha_code: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Login {
     account: String,
     password: String,
 }
 
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+fn register_ip_key(ip: &str) -> String {
+    format!("reg:ip:{}", URL_SAFE_NO_PAD.encode(security::digest(ip)))
+}
+
+async fn issue_captcha(app: &AppState) -> AccountResult<Value> {
+    let captcha_id = security::random_token();
+    let challenge = security::generate_captcha();
+    let key = format!("reg:captcha:{captcha_id}");
+    let digest = security::digest(&challenge.answer);
+    let mut conn = app
+        .redis
+        .get_multiplexed_async_connection()
+        .await
+        .map_err(|_| AccountError::unavailable())?;
+    redis::cmd("SET")
+        .arg(&key)
+        .arg(digest)
+        .arg("EX")
+        .arg(300)
+        .query_async::<()>(&mut conn)
+        .await
+        .map_err(|_| AccountError::unavailable())?;
+    Ok(json!({
+        "captcha_id": captcha_id,
+        "svg": challenge.svg,
+        "expires_in": 300
+    }))
+}
+
+async fn verify_captcha(app: &AppState, captcha_id: &str, captcha_code: &str) -> AccountResult<()> {
+    let code = captcha_code.trim();
+    if !security::token_valid(captcha_id) || code.is_empty() {
+        return Err(AccountError::validation(
+            "captcha_code",
+            "图形验证码错误或已过期，请刷新后重试",
+        ));
+    }
+    let key = format!("reg:captcha:{captcha_id}");
+    let mut conn = app
+        .redis
+        .get_multiplexed_async_connection()
+        .await
+        .map_err(|_| AccountError::unavailable())?;
+    let stored: Option<Vec<u8>> = redis::cmd("EVAL")
+        .arg("local v=redis.call('GET',KEYS[1]); if v then redis.call('DEL',KEYS[1]) end; return v")
+        .arg(1)
+        .arg(&key)
+        .query_async(&mut conn)
+        .await
+        .map_err(|_| AccountError::unavailable())?;
+    if stored.as_deref() != Some(security::digest(code).as_slice()) {
+        return Err(AccountError::validation(
+            "captcha_code",
+            "图形验证码错误或已过期，请刷新后重试",
+        ));
+    }
+    Ok(())
+}
+
+async fn check_register_rate_limit(app: &AppState, ip: &str) -> AccountResult<()> {
+    let key = register_ip_key(ip);
+    let now_ms = now_millis();
+    let mut conn = app
+        .redis
+        .get_multiplexed_async_connection()
+        .await
+        .map_err(|_| AccountError::unavailable())?;
+    let wait: i64 = redis::cmd("EVAL")
+        .arg("local key=KEYS[1]; local now=tonumber(ARGV[1]); local hour_ago=now-3600000; local day_ago=now-86400000; redis.call('ZREMRANGEBYSCORE',key,'-inf',day_ago); local day_count=redis.call('ZCARD',key); local hour_count=redis.call('ZCOUNT',key,hour_ago,'+inf'); if hour_count>=3 then local oldest=redis.call('ZRANGEBYSCORE',key,hour_ago,'+inf','WITHSCORES','LIMIT',0,1); local w=3600; if oldest[2] then w=math.max(1,math.ceil((tonumber(oldest[2])+3600000-now)/1000)) end; return w end; if day_count>=10 then local oldest=redis.call('ZRANGEBYSCORE',key,'-inf','+inf','WITHSCORES','LIMIT',0,1); local w=86400; if oldest[2] then w=math.max(1,math.ceil((tonumber(oldest[2])+86400000-now)/1000)) end; return w end; return 0")
+        .arg(1)
+        .arg(&key)
+        .arg(now_ms)
+        .query_async(&mut conn)
+        .await
+        .map_err(|_| AccountError::unavailable())?;
+    if wait > 0 {
+        return Err(AccountError::rate(wait as u64));
+    }
+    Ok(())
+}
+
+async fn record_register_success(app: &AppState, ip: &str) {
+    let key = register_ip_key(ip);
+    let now_ms = now_millis();
+    let member = format!("{now_ms}:{}", security::random_token());
+    let Ok(mut conn) = app.redis.get_multiplexed_async_connection().await else {
+        tracing::warn!("failed to acquire redis connection for register rate tracking");
+        return;
+    };
+    let res: Result<(), _> = redis::cmd("EVAL")
+        .arg("redis.call('ZADD',KEYS[1],ARGV[1],ARGV[2]); redis.call('EXPIRE',KEYS[1],86400); return 1")
+        .arg(1)
+        .arg(&key)
+        .arg(now_ms)
+        .arg(&member)
+        .query_async(&mut conn)
+        .await;
+    if res.is_err() {
+        tracing::warn!("failed to record register rate tracking");
+    }
+}
+
 async fn register(req: &mut Request, app: &AppState) -> AccountResult<Value> {
-    let input: Registration = parse(req).await?;
+    let input: RegisterInput = parse(req).await?;
+    let ip = client_ip(req, app);
+    check_register_rate_limit(app, &ip).await?;
+    verify_captcha(app, &input.captcha_id, &input.captcha_code).await?;
     let account = security::account(&input.account).ok_or_else(|| {
         AccountError::validation(
             "account",
             "账号为 4～24 位英文字母、数字或下划线，首位须为字母，区分大小写",
         )
     })?;
+    moderation::check_account_or_nickname(&account)
+        .map_err(|msg| AccountError::validation("account", msg))?;
     let nickname = field_text(&input.nickname, 2, 20, "nickname")?;
+    crate::moderation::check_text("nickname", &nickname)?;
+    moderation::check_account_or_nickname(&nickname)
+        .map_err(|msg| AccountError::validation("nickname", msg))?;
+    security::validate_new_password(&input.password, Some(&account))?;
     let password = security::hash_password(input.password).await?;
     let result =
         sqlx::query("INSERT INTO users(account_norm,password_hash,nickname) VALUES (?,?,?)")
@@ -477,6 +610,7 @@ async fn register(req: &mut Request, app: &AppState) -> AccountResult<Value> {
         }
         Err(_) => return Err(AccountError::unavailable()),
     };
+    record_register_success(app, &ip).await;
     public_user(&app.pool, &user(&app.pool, result.last_insert_id()).await?).await
 }
 
@@ -498,18 +632,21 @@ fn trusted_client_ip(
     }
     ip?.parse().ok()
 }
-fn login_keys(req: &Request, account: &str, app: &AppState) -> Vec<Vec<u8>> {
+fn client_ip(req: &Request, app: &AppState) -> String {
     let header = |name| req.headers().get(name).and_then(|v| v.to_str().ok());
     let forwarded = trusted_client_ip(
         app.settings.accounts.proxy_key.as_deref(),
         header("x-yzh-proxy-key"),
         header("x-yzh-client-ip"),
     );
-    let peer = forwarded
+    forwarded
         .map(|a| a.to_string())
         .or_else(|| req.remote_addr().as_ipv4().map(|a| a.ip().to_string()))
         .or_else(|| req.remote_addr().as_ipv6().map(|a| a.ip().to_string()))
-        .unwrap_or_else(|| "local-client".into());
+        .unwrap_or_else(|| "local-client".into())
+}
+fn login_keys(req: &Request, account: &str, app: &AppState) -> Vec<Vec<u8>> {
+    let peer = client_ip(req, app);
     let mut keys = vec![
         security::digest(&format!("account:{account}")),
         security::digest(&format!("ip:{peer}")),
@@ -626,18 +763,34 @@ async fn update_profile(req: &mut Request, app: &AppState) -> AccountResult<Valu
     let nickname = input
         .nickname
         .as_deref()
-        .map(|v| field_text(v, 2, 20, "nickname"))
+        .map(|v| {
+            let n = field_text(v, 2, 20, "nickname")?;
+            moderation::check_account_or_nickname(&n)
+                .map_err(|msg| AccountError::validation("nickname", msg))?;
+            AccountResult::Ok(n)
+        })
         .transpose()?;
     let bio = input
         .bio
         .as_deref()
-        .map(|v| field_text(v, 0, 300, "bio"))
+        .map(|v| {
+            let b = field_text(v, 0, 300, "bio")?;
+            moderation::check_bio_or_content(&b)
+                .map_err(|msg| AccountError::validation("bio", msg))?;
+            AccountResult::Ok(b)
+        })
         .transpose()?;
     let avatar = input
         .avatar_file_id
         .as_ref()
         .map(|v| v.as_ref().map(|v| id(v)).transpose())
         .transpose()?;
+    if let Some(ref n) = nickname {
+        crate::moderation::check_text("nickname", n)?;
+    }
+    if let Some(ref b) = bio {
+        crate::moderation::check_text("bio", b)?;
+    }
     let mut tx = app.pool.begin().await?;
     let u = lock_identity(&mut tx, &identity).await?;
     if u.version != input.version {
@@ -678,6 +831,7 @@ async fn change_password(
     {
         return Err(AccountError::validation("current_password", "原密码不正确"));
     }
+    security::validate_new_password(&input.new_password, Some(&identity.user.account_norm))?;
     let hash = security::hash_password(input.new_password).await?;
     let mut tx = app.pool.begin().await?;
     let u = lock_identity(&mut tx, &identity).await?;
@@ -755,19 +909,52 @@ async fn list_users(req: &Request, app: &AppState) -> AccountResult<Value> {
     if page == 0 || !(1..=100).contains(&size) || page > 1_000_000 {
         return Err(AccountError::validation("page", "分页参数不正确"));
     }
-    let rows = sqlx::query_as::<_, User>(&format!(
-        "SELECT {USER_COLUMNS} FROM users ORDER BY id ASC LIMIT ? OFFSET ?"
-    ))
-    .bind(size)
-    .bind((page - 1) * size)
-    .fetch_all(&app.pool)
-    .await?;
-    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+    let q = req
+        .query::<String>("q")
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+    let (rows, total) = if let Some(ref keyword) = q {
+        let pat = crate::goods::like_pattern(keyword);
+        let rows = sqlx::query_as::<_, User>(&format!(
+            "SELECT {USER_COLUMNS} FROM users WHERE CAST(account_norm AS CHAR CHARACTER SET utf8mb4) LIKE ? ESCAPE '!' OR nickname LIKE ? ESCAPE '!' ORDER BY id ASC LIMIT ? OFFSET ?"
+        ))
+        .bind(&pat)
+        .bind(&pat)
+        .bind(size)
+        .bind((page - 1) * size)
+        .fetch_all(&app.pool)
+        .await?;
+        let total: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM users WHERE CAST(account_norm AS CHAR CHARACTER SET utf8mb4) LIKE ? ESCAPE '!' OR nickname LIKE ? ESCAPE '!'",
+        )
+        .bind(&pat)
+        .bind(&pat)
         .fetch_one(&app.pool)
         .await?;
+        (rows, total)
+    } else {
+        let rows = sqlx::query_as::<_, User>(&format!(
+            "SELECT {USER_COLUMNS} FROM users ORDER BY id ASC LIMIT ? OFFSET ?"
+        ))
+        .bind(size)
+        .bind((page - 1) * size)
+        .fetch_all(&app.pool)
+        .await?;
+        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+            .fetch_one(&app.pool)
+            .await?;
+        (rows, total)
+    };
     let mut items = vec![];
     for row in rows {
-        items.push(admin_user(&app.pool, &row).await?);
+        let mut v = admin_user(&app.pool, &row).await?;
+        if let Some(obj) = v.as_object_mut() {
+            obj.insert(
+                "muted".into(),
+                json!(crate::moderation::is_user_muted(app, row.id).await),
+            );
+        }
+        items.push(v);
     }
     Ok(json!({"items":items,"page":page,"page_size":size,"total":total}))
 }
@@ -820,6 +1007,38 @@ async fn admin_change(
         )
     };
     match kind {
+        "unmute" => {
+            let p: ResetIssue = serde_json::from_value(payload).map_err(|_| invalid())?;
+            let reason = reason(&p.reason)?;
+            if p.version != u.version {
+                return Err(AccountError::conflict());
+            }
+            let cleared = crate::moderation::clear_user_mute(app, u.id).await?;
+            sqlx::query("UPDATE users SET version=version+1 WHERE id=?")
+                .bind(u.id)
+                .execute(&mut *tx)
+                .await?;
+            audit(
+                &mut tx,
+                actor.id,
+                u.id,
+                "user.unmute",
+                &reason,
+                json!({"cleared_keys":cleared}),
+                depot,
+            )
+            .await?;
+            let _ = crate::chat::notifications::create(
+                &mut tx,
+                u.id,
+                "system",
+                "none",
+                None,
+                "管理员已解除你的发帖/发言频率限制，现在可以正常参与讨论。",
+                None,
+            )
+            .await;
+        }
         "status" => {
             let p: StatusChange = serde_json::from_value(payload).map_err(|_| invalid())?;
             let reason = reason(&p.reason)?;
@@ -975,6 +1194,11 @@ async fn complete_reset(
     }
     let digest = security::digest(&p.credential);
     let target=sqlx::query_scalar::<_,u64>("SELECT user_id FROM password_resets WHERE credential_hash=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP(6)").bind(&digest).fetch_optional(&app.pool).await?.ok_or_else(||AccountError::validation("credential","重置凭据无效或已过期"))?;
+    let target_account: Option<String> = sqlx::query_scalar("SELECT CAST(account_norm AS CHAR CHARACTER SET utf8mb4) FROM users WHERE id=?")
+        .bind(target)
+        .fetch_optional(&app.pool)
+        .await?;
+    security::validate_new_password(&p.new_password, target_account.as_deref())?;
     let hash = security::hash_password(p.new_password).await?;
     let mut tx = app.pool.begin().await?;
     let u = locked_user(&mut tx, target).await?;
@@ -1064,6 +1288,7 @@ async fn action(
     let mut status = StatusCode::OK;
     let value = match (method.as_str(), path.as_str()) {
         ("GET", "/api/v1/csrf") => csrf(req, res, &app),
+        ("GET", "/api/v1/auth/captcha") => issue_captcha(&app).await?,
         ("POST", "/api/v1/auth/register") => {
             status = StatusCode::CREATED;
             register(req, &app).await?
@@ -1181,6 +1406,7 @@ pub(crate) fn render_error(e: AccountError, depot: &Depot, res: &mut Response) {
 pub fn routes() -> Router {
     Router::with_path("api/v1")
         .push(Router::with_path("csrf").get(dispatch))
+        .push(Router::with_path("auth/captcha").get(dispatch))
         .push(Router::with_path("auth/register").post(dispatch))
         .push(Router::with_path("auth/login").post(dispatch))
         .push(Router::with_path("auth/logout").post(dispatch))

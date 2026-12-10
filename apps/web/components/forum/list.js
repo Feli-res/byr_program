@@ -11,15 +11,19 @@ import {AnnouncementStrip} from '../announcements';
 
 export function List({mode}){
   const {user}=useAuth(),router=useRouter(),params=useSearchParams();
-  const board=params.get('board_id')||'',sort=params.get('sort')||'latest',page=Number(params.get('page')||1);
+  const board=params.get('board_id')||'',sort=params.get('sort')||'latest',page=Number(params.get('page')||1),q=params.get('q')||'';
+  const [qInput,setQInput]=useState(q);
   const pageSize=20;
-  const query=new URLSearchParams({page:String(page),page_size:String(pageSize),sort});if(board)query.set('board_id',board);
+  const query=new URLSearchParams({page:String(page),page_size:String(pageSize),sort});if(board)query.set('board_id',board);if(q)query.set('q',q);
   const endpoints={public:'/api/v1/posts',mine:'/api/v1/me/posts',favorites:'/api/v1/me/favorites',admin:'/api/v1/admin/posts'};
   const data=useData(`${mode}:${query}:${user?.id}:${user?.role}`,()=>request(`${endpoints[mode]}?${query}`));
   const boards=useData('boards',()=>request('/api/v1/boards?page_size=100'));
   const title={public:'校园讨论',mine:'我的帖子',favorites:'我的收藏',admin:'帖子管理'}[mode];
   function update(change){const next=new URLSearchParams(params.toString());for(const [key,value] of Object.entries(change)){if(value)next.set(key,String(value));else next.delete(key);}router.push(`?${next}`);}
-  return <><ForumMenu/><ZoneNav boards={boards.value?.items||[]} board={board} sort={sort}/><div className="forum-workspace"><section className="panel forum-panel"><div className="panel-heading"><div><h1>{title}</h1><p className="muted">学习交流、校园生活，把有用的信息留在这里。</p></div>{user&&<Link className="button" href="/posts/new">发布帖子</Link>}</div>
+  function onSearch(e){e.preventDefault();update({q:qInput.trim(),page:1});}
+  function clearSearch(){setQInput('');update({q:'',page:1});}
+  return <>{mode!=='admin'&&<><ForumMenu/><ZoneNav boards={boards.value?.items||[]} board={board} sort={sort}/></>}<div className="forum-workspace"><section className="panel forum-panel"><div className="panel-heading"><div><h1>{title}</h1><p className="muted">学习交流、校园生活，把有用的信息留在这里。</p></div>{user&&<Link className="button" href="/posts/new">发布帖子</Link>}</div>
+    {mode==='admin'&&<form className="forum-search" onSubmit={onSearch}><label className="sr-only" htmlFor="admin-post-search">搜索帖子或作者</label><input id="admin-post-search" type="search" value={qInput} onChange={e=>setQInput(e.target.value)} placeholder="搜索帖子主题/正文或作者账号/昵称"/><button type="submit">搜索</button>{q&&<button type="button" className="secondary" onClick={clearSearch}>清空</button>}</form>}
     <div className="forum-filters"><label>排序<select value={sort} onChange={e=>update({sort:e.target.value,page:1})}><option value="latest">最新发布</option><option value="popular">点赞与讨论</option></select></label><button className="text-button" onClick={data.reload}>刷新列表</button></div>
     <Failure data={boards}/><Failure data={data}/>{data.value&&<><p className="muted">共 {data.value.total} 条帖子</p><ul className="topic-list">{data.value.items.map(post=><li key={post.id}>
       <div className="topic-content"><div className="topic-title">{post.pinned&&<span className="tag">置顶</span>}{post.visibility==='hidden'&&<span className="tag warning">已隐藏</span>}<Link href={mode==='admin'?`/admin/posts/${post.id}`:post.visibility==='hidden'?`/posts/${post.id}/edit`:`/posts/${post.id}`}>{post.title}</Link></div>

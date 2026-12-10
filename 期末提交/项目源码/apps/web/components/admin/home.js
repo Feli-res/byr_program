@@ -21,8 +21,8 @@ function Home(){
   const pending=useData(`admin-pending:${user?.id}`,()=>request('/api/v1/admin/reports?state=pending&page_size=1'));
   return <section className="panel"><div className="panel-heading"><h1>管理概览</h1><span className="muted">{user.role==='admin'?'管理员':'版主'}</span></div>
     <p className="muted">管理动作会立即影响论坛、搜索、聊天和提醒；每项操作都要填写原因并留下记录。</p>
-    {pending.value&&<p>待处理举报：<strong>{pending.value.total}</strong> 条。<Link href="/admin/reports?state=pending">去处理</Link></p>}
-    <ul className="record-list">{cards.filter(card=>user.role==='admin'||!card.admin).map(card=><li key={card.href}><Link href={card.href}>{card.title}</Link><p>{card.text}</p></li>)}</ul>
+    {pending.value&&<p>待处理举报：<strong>{pending.value.total}</strong> 条。 <Link className="button secondary" href="/admin/reports?state=pending">去处理</Link></p>}
+    <ul className="record-list">{cards.filter(card=>user.role==='admin'||!card.admin).map(card=><li key={card.href}><Link className="button secondary" href={card.href}>{card.title}</Link><p>{card.text}</p></li>)}</ul>
   </section>;
 }
 

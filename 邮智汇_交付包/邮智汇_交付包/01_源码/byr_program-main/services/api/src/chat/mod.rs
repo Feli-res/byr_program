@@ -245,6 +245,7 @@ pub(crate) async fn send_message(
 ) -> AccountResult<(Value, bool)> {
     let client_id = uuid(&input.client_message_id)?;
     let body = field_text(&input.body, 1, 2000, "body")?;
+    crate::moderation::check_text("body", &body)?;
     let row = conversation_row(&app.pool, cid, identity.user.id).await?;
     let low = row.get::<u64, _>("user_low_id");
     let high = row.get::<u64, _>("user_high_id");
@@ -268,6 +269,7 @@ pub(crate) async fn send_message(
         tx.commit().await?;
         return Ok((message_for(app, mid, identity.user.id).await?, false));
     }
+    crate::moderation::enforce_spam_guard(app, identity.user.id, "message", &body).await?;
     let next = sequence
         .checked_add(1)
         .ok_or_else(AccountError::unavailable)?;

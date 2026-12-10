@@ -3,6 +3,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY services/api services/api
 COPY migrations migrations
+COPY auto-moderation/wordlists auto-moderation/wordlists
 RUN CARGO_BUILD_JOBS=2 cargo build --locked --release -p youzhihui-api
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/* && useradd -u 10001 -m app && mkdir -p /data/uploads && chown -R app:app /data

@@ -48,7 +48,7 @@
 @media(max-width:600px){.pagination{gap:7px}.pagination-meta{flex-basis:100%;text-align:center}.pagination-jump{justify-content:center;flex-basis:100%}.pagination-pages{gap:3px}.pagination .page-number{min-width:28px;padding-inline:5px}}
 
 /* Forum overview: keep existing navigation and display real content. */
-main:has(> .forum-workspace){max-width:1500px}
+main:has(> .forum-workspace),main:has(> .forum-menu){max-width:1500px}
 .forum-workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,320px);gap:18px;align-items:start}
 .forum-workspace .panel{border-radius:2px;box-shadow:inset 0 1px 0 #fff,0 26px 48px -40px rgba(var(--shadow-ink),.45)}
 .forum-workspace .forum-panel{min-width:0;padding:27px 28px}

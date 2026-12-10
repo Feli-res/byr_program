@@ -647,10 +647,24 @@ async fn admin_list(req: &Request, app: &AppState) -> AccountResult<Value> {
     {
         return Err(AccountError::validation("state", "任务状态不正确"));
     }
-    let mut count =
-        QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM subscriptions s WHERE s.state<>'deleted'");
+    let q = req
+        .query::<String>("q")
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty());
+    let mut count = QueryBuilder::<MySql>::new(
+        "SELECT COUNT(*) FROM subscriptions s JOIN users u ON u.id=s.owner_id WHERE s.state<>'deleted'",
+    );
     if let Some(state) = &state {
         count.push(" AND s.state=").push_bind(state.clone());
+    }
+    if let Some(ref keyword) = q {
+        let pat = crate::goods::like_pattern(keyword);
+        count
+            .push(" AND (u.nickname LIKE ")
+            .push_bind(pat.clone())
+            .push(" ESCAPE '!' OR CAST(u.account_norm AS CHAR CHARACTER SET utf8mb4) LIKE ")
+            .push_bind(pat)
+            .push(" ESCAPE '!')");
     }
     let total: i64 = count.build_query_scalar().fetch_one(&app.pool).await?;
     let mut query = QueryBuilder::<MySql>::new(
@@ -658,6 +672,15 @@ async fn admin_list(req: &Request, app: &AppState) -> AccountResult<Value> {
     );
     if let Some(state) = &state {
         query.push(" AND s.state=").push_bind(state.clone());
+    }
+    if let Some(ref keyword) = q {
+        let pat = crate::goods::like_pattern(keyword);
+        query
+            .push(" AND (u.nickname LIKE ")
+            .push_bind(pat.clone())
+            .push(" ESCAPE '!' OR CAST(u.account_norm AS CHAR CHARACTER SET utf8mb4) LIKE ")
+            .push_bind(pat)
+            .push(" ESCAPE '!')");
     }
     query
         .push(" ORDER BY s.created_at DESC,s.id DESC LIMIT ")

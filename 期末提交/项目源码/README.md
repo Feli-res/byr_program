@@ -4,15 +4,38 @@
 
 邮智汇是以校园讨论为主体的综合论坛，提供论坛交流、二手商品、关键词与语义搜索、AI 商品需求理解、持续商品提醒、站内私聊和社区管理。使用自主账号，不接校园 CAS，也不代表用户已通过校园身份认证。
 
-**文档更新：2026 年 11 月 6 日。按当前确认的首版范围，计划书 4.1—4.12 已完成。最近一次部署与最终验收日期为 2026 年 11 月 5 日，版本为 `final-20261105-01`。**
+**文档更新：2026 年 12 月 10 日。按当前确认的范围，计划书 4.1—4.15 已全部完成（含首版交付 4.1—4.12，以及后续上线的交互与搜索优化、无人值守内容安全自动查杀、账号注册与密码安全加固）。**
 
 最终交付已覆盖完整业务流程、项目重启、独立备份恢复、演示与运维说明，证据见 [4.12 交付记录](docs/final/README.md) 与 [机器可读汇总](docs/final/production-verification.json)。2026-11-05 按负责人要求取消另一成员维护和 AI 标注双人复核两项要求；AI 标注方法仍如实记录为规则生成与抽样核对。
+
+## 从哪里开始看
+
+| 想了解什么 | 阅读入口 |
+| --- | --- |
+| 服务器网址与日常操作 | [服务器使用说明](邮智汇_服务器使用说明.md) |
+| 最终验收、恢复与课程演示 | [交付记录](docs/final/README.md) · [恢复演练](docs/final/恢复演练.md) · [演示脚本](docs/final/课程演示.md) · [运维操作](docs/final/运维交接.md) |
+| 当前有哪些成果、哪些还没做 | [当前成果汇报](邮智汇_当前成果汇报.md) |
+| AI 搜索与匹配怎么用、做过哪些检查 | [AI 功能使用与验收](docs/ai48/README.md) · [帖子举报设计](docs/design/06_帖子举报与AI辅助处理.md) · [共用 AI 接口设计](docs/design/07_共用AI调用接口.md) |
+| 商品提醒怎么用、验证了什么 | [商品提醒使用与验收](docs/reminders/README.md) · [实施计划](docs/reminders/PLAN.md) |
+| 管理页面怎么用、验证了什么 | [管理页面使用与验收](docs/admin/README.md) · [验收记录](docs/admin/verification.json) |
+| 论坛列表分页怎么用、验证了什么 | [论坛说明](docs/forum/README.md) · [分页验收记录](docs/forum/pagination-verification.json) |
+| 界面布局、搜索与提醒体验优化 | [交互与搜索优化说明](docs/final/交互与搜索优化说明.md) |
+| 无人值守内容安全与词库 | [内容安全工作区](auto-moderation/README.md) |
+| 账号安全注册与密码校验 | [注册安全工作区](account-security/README.md) |
+| 项目是什么、全过程怎么完成 | [项目计划书](邮智汇_程设项目计划书.md) |
+| 综合论坛定位及选做方向 | [综合论坛创新方向](demand/邮智汇_综合论坛创新方向.md)，该文件保留早期规划，实际完成范围以本 README 与计划书最新状态为准 |
+| 第一版必须做什么、怎样检查 | [首版需求与验收清单](demand/T01_首版需求基线与验收清单.md) |
+| 怎样启动、停止和检查程序 | [工程运行说明](docs/engineering/README.md) · [账户功能说明](docs/accounts/README.md) · [论坛与上传说明](docs/forum/README.md) · [商品与搜索说明](docs/goods/README.md) · [聊天与通知说明](docs/chat/README.md) |
+| 全流程功能检查与验收范围 | [整体验收](docs/acceptance/README.md) · [阶段范围表](docs/acceptance/验收范围.md)，最新完成状态以本 README 与 `docs/final/` 为准 |
+| 文件夹怎样精简 | [整理结果与目录盘点](docs/maintenance/README.md)，已归档旧资料、清理缓存并合并重复辅助代码 |
+| 页面计划做成什么样 | [HTML 页面草图](archive/early-docs/page-drafts/index.html) · [打开说明](archive/early-docs/page-drafts/README.md) |
+| 前后端按什么字段和规则配合 | [设计包](docs/design/README.md) |
 
 ## 服务器试用
 
 网站地址由维护者通过私密渠道提供；本机实际部署目标保存在被 Git 忽略的 `.local/server-target.json`。使用者可通过浏览器注册，不需要安装开发工具。服务器使用独立数据库，本机资料没有迁移或覆盖。
 
-最近一次部署记录为 `final-20261105-01`，包含完整首版功能及 4.11 修复。已通过公网双会话发帖、上传、AI 与普通搜索、商品提醒、举报公告和实时私聊检查；上一版与更新前配套备份保留，每日备份启用，完整独立恢复及本机副本 SHA256 校验通过。4.11 的规定负载在隔离栈完成，4.12 的生产入口检查属于业务复验。
+最近一次课程基线验收部署记录为 `final-20261105-01`，包含完整首版功能及 4.11 修复；此后已在此基础上继续完成并部署了 4.13—4.15 的交互与搜索优化、无人值守内容安全自动查杀以及账号注册与密码安全加固。上一版与更新前配套备份均保留，每日备份启用。
 
 入口：[服务器使用说明](邮智汇_服务器使用说明.md) · [最新运行状态记录](docs/final/server-runtime.json) · [早期部署记录](docs/deployment/README.md)。
 
@@ -30,31 +53,13 @@
 | 4.9 持续商品提醒 | 保存条件、首轮全量与后续增量检查、通知去重、暂停恢复删除、失败重试与重启继续 | [提醒说明](docs/reminders/README.md) |
 | 4.10 管理与联动 | 用户角色、板块、帖子商品、四类举报、公告、脱敏任务、审计；处理结果联动搜索和提醒 | [管理说明](docs/admin/README.md) · [验收记录](docs/admin/verification.json) |
 | 4.11—4.12 评测与交付 | 功能矩阵、AI 对比、隔离负载、生产复验、完整独立恢复、演示与运维材料 | [4.11 总结](docs/acceptance/4.11_验收总结.md) · [4.12 交付](docs/final/README.md) |
+| 交互与搜索优化 | 普通/AI 双链路全站搜索、用户昵称检索、三栏宽布局、未读徽标与移动端滚动修复 | [优化说明](docs/final/交互与搜索优化说明.md) |
+| 无人值守内容安全 | 敏感词 AC 自动机同步拦截、Redis 防刷屏与新号限流、AI 异步分级自动查杀 | [内容安全工作区](auto-moderation/README.md) |
+| 注册与密码安全 | 密码复杂度与弱口令拦截、前端强度实时提示、保留词与敏感词防冒充校验 | [注册安全工作区](account-security/README.md) |
 
 普通用户管理自己的内容；版主仅处理授权板块；管理员处理全站管理事务，但不能默认读取所有私聊或私人需求。隐藏、删除、商品下架等状态会在详情、文件访问、搜索、匹配和提醒中生效。
 
 技术栈：前端 Next.js / React，后端 Rust / Salvo / Tokio，MySQL 保存业务资料与向量，Redis 保存临时连接信息，磁盘保存上传文件。文本 AI 由后端调用，中文向量服务在内部运行；真实密钥不进入浏览器。
-
-## 从哪里开始看
-
-| 想了解什么 | 阅读入口 |
-| --- | --- |
-| 服务器网址与日常操作 | [服务器使用说明](邮智汇_服务器使用说明.md) |
-| 最终验收、恢复与课程演示 | [4.12 交付记录](docs/final/README.md) · [恢复演练](docs/final/恢复演练.md) · [演示脚本](docs/final/课程演示.md) · [运维操作](docs/final/运维交接.md) |
-| 当前有哪些成果、哪些还没做 | [当前成果汇报](邮智汇_当前成果汇报.md) |
-| 4.8 功能怎么用、做过哪些检查 | [4.8 使用与验收](docs/ai48/README.md) · [帖子举报设计](docs/design/06_帖子举报与AI辅助处理.md) · [共用 AI 接口设计](docs/design/07_共用AI调用接口.md) |
-| 4.9 商品提醒怎么用、验证了什么 | [4.9 使用与验收](docs/reminders/README.md) · [实施计划](docs/reminders/PLAN.md) |
-| 4.10 管理页面怎么用、验证了什么 | [4.10 使用与验收](docs/admin/README.md) · [验收记录](docs/admin/verification.json) |
-| 论坛列表分页怎么用、验证了什么 | [论坛说明](docs/forum/README.md) · [分页验收记录](docs/forum/pagination-verification.json) |
-| 项目是什么、全过程怎么完成 | [项目计划书](邮智汇_程设项目计划书.md) |
-| 综合论坛定位及选做方向 | [综合论坛创新方向](demand/邮智汇_综合论坛创新方向.md)，该文件保留早期规划，实际完成范围以本 README 与 4.12 为准 |
-| 第一版必须做什么、怎样检查 | [T01 需求与验收清单](demand/T01_首版需求基线与验收清单.md) |
-| 怎样启动、停止和检查程序 | [工程运行说明](docs/engineering/README.md) · [账户功能说明](docs/accounts/README.md) · [论坛与上传说明](docs/forum/README.md) · [商品与搜索说明](docs/goods/README.md) · [聊天与通知说明](docs/chat/README.md) |
-| 历史阶段的全流程检查 | [4.6 整体验收](docs/acceptance/README.md) · [阶段范围表](docs/acceptance/验收范围.md)，最新完成状态以 4.12 为准 |
-| 文件夹怎样精简 | [整理结果与目录盘点](docs/maintenance/README.md)，已归档旧资料、清理缓存并合并重复辅助代码 |
-| 页面计划做成什么样 | [HTML 页面草图](archive/early-docs/page-drafts/index.html) · [打开说明](archive/early-docs/page-drafts/README.md) |
-| 前后端按什么字段和规则配合 | [4.3 设计包](docs/design/README.md) |
-| 三个参考仓库怎么使用 | [参考代码说明](.upstream/README.md) |
 
 ## 目录
 
@@ -62,25 +67,25 @@
 .
 ├─ README.md                         全项目进度、验收、运行和交付入口
 ├─ 邮智汇_当前成果汇报.md              实际完成与后续安排
-├─ 邮智汇_程设项目计划书.md             4.1—4.12任务
+├─ 邮智汇_程设项目计划书.md             4.1—4.15任务
 ├─ apps/web/                         正式前端，含论坛、商品、聊天、提醒和管理页面
 ├─ services/api/                     正式Rust后端
-├─ migrations/                       7个不可改写的数据库版本
+├─ migrations/                       8个不可改写的数据库版本
+├─ auto-moderation/                  无人值守内容安全方案与敏感词库
+├─ account-security/                 账号注册与密码安全方案
 ├─ deploy/                           开发、生产及独立恢复配置，更新与备份工具
 ├─ scripts/                          正式准备、启动、停止和验收命令
 │  └─ test_support/                 共用验收方法
 ├─ demand/                           当前需求与公开说明；原始课程文档在私有归档
 ├─ docs/                             设计、运行、功能、验收和整理记录
-│  └─ final/                        4.12最终证据、演示与运维说明
+│  └─ final/                        最终证据、交互优化、演示与运维说明
 ├─ archive/                          早期示例、旧讨论和HTML草图
-│  └─ reference-code/               原始参考代码的阅读入口
-├─ .upstream/                        参考仓库固定版本与许可说明
 ├─ checks/                           仅一个历史链接兼容README
 ├─ .github/workflows/                自动检查配置
 └─ .local/                           工具、缓存、真实上传、私有备份与日志
 ```
 
-各目录说明：[前端](apps/web/README.md) · [后端](services/api/README.md) · [数据库版本](migrations/README.md) · [部署设置](deploy/README.md) · [脚本](scripts/README.md) · [需求](demand/README.md) · [设计与记录](docs/README.md) · [准备检查](archive/preparation-checks/README.md) · [参考代码](.upstream/README.md) · [旧资料](archive/early-docs/discussions/README.md) · [整理记录](docs/maintenance/README.md)。
+各目录说明：[前端](apps/web/README.md) · [后端](services/api/README.md) · [数据库版本](migrations/README.md) · [部署设置](deploy/README.md) · [脚本](scripts/README.md) · [需求](demand/README.md) · [设计与记录](docs/README.md) · [准备检查](archive/preparation-checks/README.md) · [旧资料](archive/early-docs/discussions/README.md) · [整理记录](docs/maintenance/README.md)。
 
 ## 最终交付文件
 
